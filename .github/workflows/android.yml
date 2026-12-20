@@ -33,7 +33,7 @@ jobs:
           p = Path("NeonRushAndroid/app/src/main/AndroidManifest.xml")
           s = p.read_text()
           if 'android:icon=' not in s:
-              s = s.replace('<application', '<application\\n        android:icon="@drawable/ic_launcher"', 1)
+              s = s.replace('<application', '<application' + chr(10) + '        android:icon="@drawable/ic_launcher"', 1)
           p.write_text(s)
           PY
 
