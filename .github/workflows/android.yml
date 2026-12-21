@@ -42,7 +42,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re, sys
-          target = "com.kordova.neonrush"
+          target = "com.kordova.neonrush.game20261221"
           gradle_files = [Path("NeonRushAndroid/app/build.gradle"), Path("NeonRushAndroid/app/build.gradle.kts")]
           gradle_files = [p for p in gradle_files if p.exists()]
           if not gradle_files:
