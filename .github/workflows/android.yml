@@ -60,6 +60,8 @@ jobs:
           if manifest.exists():
               s = manifest.read_text()
               s = re.sub(r'package=["\'][^"\']+["\']', f'package="{target}"', s)
+              # Keep the actual Java class path explicit after changing the app namespace.
+              s = s.replace('android:name=".MainActivity"', 'android:name="com.neonrush.game.MainActivity"')
               manifest.write_text(s)
           print("Application ID set to", target)
           PY
