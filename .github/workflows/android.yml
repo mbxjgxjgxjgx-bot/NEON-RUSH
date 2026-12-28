@@ -15,12 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Android project archive
+      - name: Extract Android project archive
         run: |
-          curl -L --fail --retry 3 \
-            https://raw.githubusercontent.com/mbxjgxjgxjgx-bot/NEON-RUSH/main/NeonRushAndroid_Project.zip \
-            -o project.zip
-          unzip -q project.zip
+          unzip -o -q NeonRushAndroid_Project.zip
 
       - name: Install NEON RUSH launcher icon
         run: |
