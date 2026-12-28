@@ -1982,50 +1982,61 @@ function render() {
   }
   ensureFramebuffer(w, h);
 
-  // Camera placement
+  // Camera placement with dynamic shake, roll/bank, and apex look-ahead
   let wantPos, wantTgt, fovDeg = 60;
   const spdNorm = clamp(Math.abs(player.speed) / 72, 0, 1);
+  const camShakeAmt = (player.nitroOn ? 0.09 : 0) + (Math.abs(player.lateral) > ROAD_HALF_WIDTH - 1.25 ? 0.14 : 0);
+  const sx = (Math.random() - 0.5) * camShakeAmt;
+  const sy = (Math.random() - 0.5) * camShakeAmt;
+  const lookAhead = player.steer * 2.8;
+  const bankTilt = clamp(-player.steer * 0.095 * spdNorm, -0.11, 0.11);
+  const camUpVec = vec3.norm([Math.sin(bankTilt), Math.cos(bankTilt), 0]);
+
   if (gameState === 'menu') {
     wantPos = [
-      player.pos[0] + Math.sin(menuOrbit) * 8.5,
-      player.pos[1] + 2.6 + Math.sin(menuOrbit * 0.7) * 0.5,
-      player.pos[2] + Math.cos(menuOrbit) * 8.5
+      player.pos[0] + Math.sin(menuOrbit) * 8.0,
+      player.pos[1] + 2.4 + Math.sin(menuOrbit * 0.7) * 0.45,
+      player.pos[2] + Math.cos(menuOrbit) * 8.0
     ];
     wantTgt = [player.pos[0], player.pos[1] + 0.85, player.pos[2]];
     camPos = wantPos; camTarget = wantTgt;
   } else if (camMode === 1) {
-    // Low Bumper cam
-    wantPos = [player.pos[0] + player.fwd[0]*2.0, player.pos[1] + 0.85, player.pos[2] + player.fwd[2]*2.0];
-    wantTgt = [player.pos[0] + player.fwd[0]*24, player.pos[1] + 0.9, player.pos[2] + player.fwd[2]*24];
-    camPos = vec3.lerp(camPos, wantPos, 0.35);
-    camTarget = vec3.lerp(camTarget, wantTgt, 0.35);
-    fovDeg = 68 + spdNorm * 16 + player.nitroOn * 10;
+    // Low Bumper cam (ultra speed sensation)
+    wantPos = [player.pos[0] + player.fwd[0]*2.05 + sx, player.pos[1] + 0.82 + sy, player.pos[2] + player.fwd[2]*2.05];
+    wantTgt = [player.pos[0] + player.fwd[0]*26 + player.right[0]*lookAhead, player.pos[1] + 0.9, player.pos[2] + player.fwd[2]*26 + player.right[2]*lookAhead];
+    camPos = vec3.lerp(camPos, wantPos, 0.38);
+    camTarget = vec3.lerp(camTarget, wantTgt, 0.38);
+    fovDeg = 70 + spdNorm * 16 + player.nitroOn * 11;
   } else if (camMode === 2) {
-    // High cinematic chase
-    wantPos = [player.pos[0] - player.fwd[0]*11.5, player.pos[1] + 5.2, player.pos[2] - player.fwd[2]*11.5];
-    wantTgt = [player.pos[0] + player.fwd[0]*12, player.pos[1] + 1.0, player.pos[2] + player.fwd[2]*12];
+    // Cinematic helicopter chase
+    wantPos = [player.pos[0] - player.fwd[0]*11.2 + player.right[0]*player.steer*2.2, player.pos[1] + 4.9, player.pos[2] - player.fwd[2]*11.2 + player.right[2]*player.steer*2.2];
+    wantTgt = [player.pos[0] + player.fwd[0]*13 + player.right[0]*lookAhead, player.pos[1] + 1.0, player.pos[2] + player.fwd[2]*13 + player.right[2]*lookAhead];
     camPos = vec3.lerp(camPos, wantPos, 0.14);
     camTarget = vec3.lerp(camTarget, wantTgt, 0.16);
-    fovDeg = 58 + spdNorm * 12;
+    fovDeg = 58 + spdNorm * 13 + player.nitroOn * 6;
   } else {
-    // Dynamic Chase cam with lateral drift swing
-    const dist = 7.4 + spdNorm * 1.4 + player.nitroOn * 1.0;
-    const latSwing = player.steer * 1.2;
+    // Dynamic Apex Chase cam with lateral drift swing & nitro pull-back
+    const dist = 7.1 + spdNorm * 1.6 + player.nitroOn * 1.15;
+    const latSwing = player.steer * 1.45;
     wantPos = [
-      player.pos[0] - player.fwd[0]*dist + player.right[0]*latSwing,
-      player.pos[1] + 2.85 + spdNorm * 0.25,
+      player.pos[0] - player.fwd[0]*dist + player.right[0]*latSwing + sx,
+      player.pos[1] + 2.7 + spdNorm * 0.28 + sy,
       player.pos[2] - player.fwd[2]*dist + player.right[2]*latSwing
     ];
-    wantTgt = [player.pos[0] + player.fwd[0]*14, player.pos[1] + 1.1, player.pos[2] + player.fwd[2]*14];
+    wantTgt = [
+      player.pos[0] + player.fwd[0]*15 + player.right[0]*lookAhead,
+      player.pos[1] + 1.08,
+      player.pos[2] + player.fwd[2]*15 + player.right[2]*lookAhead
+    ];
     camPos = vec3.lerp(camPos, wantPos, 0.22);
-    camTarget = vec3.lerp(camTarget, wantTgt, 0.25);
-    fovDeg = 62 + spdNorm * 14 + player.nitroOn * 9;
+    camTarget = vec3.lerp(camTarget, wantTgt, 0.26);
+    fovDeg = 62 + spdNorm * 15 + player.nitroOn * 10;
   }
 
   const aspect = w / h;
   const fovy = fovDeg * Math.PI / 180;
   mat4.perspective(projM, fovy, aspect, 0.4, 520);
-  mat4.lookAt(viewM, camPos, camTarget, [0, 1, 0]);
+  mat4.lookAt(viewM, camPos, camTarget, gameState === 'menu' ? [0, 1, 0] : camUpVec);
   mat4.multiply(vpM, projM, viewM);
 
   const camDir = vec3.norm([camTarget[0]-camPos[0], camTarget[1]-camPos[1], camTarget[2]-camPos[2]]);
