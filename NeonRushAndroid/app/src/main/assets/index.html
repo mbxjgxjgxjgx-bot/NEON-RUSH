@@ -1574,48 +1574,74 @@ function spawnSkid(pos, right, fwd, alpha = 0.55) {
 }
 
 // =========================================================================
-// 10. WEB AUDIO SYNTHESIS (Engine, Tire Screech, Nitro)
+// 10. UPGRADED WEB AUDIO ENGINE (Dual-osc V10 Engine, Turbo Whine, Tire Screech, Nitro Jet)
 // =========================================================================
-let audioCtx = null, engineOsc = null, engineGain = null, noiseGain = null, muted = false;
+let audioCtx = null, engineOsc = null, engineOsc2 = null, engineGain = null, engineFilter = null;
+let noiseGain = null, nitroGain = null, muted = false;
 function initAudio() {
   if (audioCtx) return;
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AC();
+
+    // Primary + detuned secondary oscillator for rich V10 engine growl
+    engineFilter = audioCtx.createBiquadFilter();
+    engineFilter.type = 'lowpass'; engineFilter.frequency.value = 420; engineFilter.Q.value = 2.2;
+    engineGain = audioCtx.createGain(); engineGain.gain.value = 0.0;
+
     engineOsc = audioCtx.createOscillator();
     engineOsc.type = 'sawtooth';
-    const filt = audioCtx.createBiquadFilter();
-    filt.type = 'lowpass'; filt.frequency.value = 380;
-    engineGain = audioCtx.createGain();
-    engineGain.gain.value = 0.0;
-    engineOsc.connect(filt); filt.connect(engineGain); engineGain.connect(audioCtx.destination);
-    engineOsc.start();
+    engineOsc2 = audioCtx.createOscillator();
+    engineOsc2.type = 'triangle';
+    const subGain = audioCtx.createGain(); subGain.gain.value = 0.55;
 
-    // Tire screech noise
+    engineOsc.connect(engineFilter);
+    engineOsc2.connect(subGain); subGain.connect(engineFilter);
+    engineFilter.connect(engineGain); engineGain.connect(audioCtx.destination);
+    engineOsc.start(); engineOsc2.start();
+
+    // Noise buffer shared for tire screech & nitro jet roar
     const bufSize = audioCtx.sampleRate * 1.5;
     const nBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
     const ch = nBuf.getChannelData(0);
     for (let i = 0; i < bufSize; i++) ch[i] = Math.random() * 2 - 1;
-    const src = audioCtx.createBufferSource();
-    src.buffer = nBuf; src.loop = true;
+
+    // Tire screech (bandpass noise)
+    const srcScreech = audioCtx.createBufferSource();
+    srcScreech.buffer = nBuf; srcScreech.loop = true;
     const bp = audioCtx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.frequency.value = 1350; bp.Q.value = 5.0;
+    bp.type = 'bandpass'; bp.frequency.value = 1480; bp.Q.value = 6.5;
     noiseGain = audioCtx.createGain(); noiseGain.gain.value = 0.0;
-    src.connect(bp); bp.connect(noiseGain); noiseGain.connect(audioCtx.destination);
-    src.start();
+    srcScreech.connect(bp); bp.connect(noiseGain); noiseGain.connect(audioCtx.destination);
+    srcScreech.start();
+
+    // Nitro jet whoosh (low-mid bandpass roar)
+    const srcNitro = audioCtx.createBufferSource();
+    srcNitro.buffer = nBuf; srcNitro.loop = true;
+    const nbp = audioCtx.createBiquadFilter();
+    nbp.type = 'bandpass'; nbp.frequency.value = 620; nbp.Q.value = 1.6;
+    nitroGain = audioCtx.createGain(); nitroGain.gain.value = 0.0;
+    srcNitro.connect(nbp); nbp.connect(nitroGain); nitroGain.connect(audioCtx.destination);
+    srcNitro.start();
   } catch (e) {}
 }
 function updateAudio(speedNorm, driftAmt, nitroOn, active) {
   if (!audioCtx || muted || !active) {
-    if (engineGain) engineGain.gain.value = 0;
-    if (noiseGain) noiseGain.gain.value = 0;
+    if (engineGain) engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
+    if (noiseGain) noiseGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
+    if (nitroGain) nitroGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
     return;
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
-  const baseHz = 52 + speedNorm * 165 + (nitroOn ? 38 : 0);
-  engineOsc.frequency.setTargetAtTime(baseHz, audioCtx.currentTime, 0.05);
-  engineGain.gain.setTargetAtTime(0.03 + speedNorm * 0.055, audioCtx.currentTime, 0.08);
-  noiseGain.gain.setTargetAtTime(clamp(driftAmt * 0.045, 0, 0.05), audioCtx.currentTime, 0.06);
+  const kmh = speedNorm * 260;
+  const gearProgress = (kmh % 46) / 46;
+  const baseHz = 48 + gearProgress * 115 + speedNorm * 75 + (nitroOn ? 32 : 0);
+  engineOsc.frequency.setTargetAtTime(baseHz, audioCtx.currentTime, 0.04);
+  engineOsc2.frequency.setTargetAtTime(baseHz * 0.505, audioCtx.currentTime, 0.04);
+  engineFilter.frequency.setTargetAtTime(320 + speedNorm * 880 + (nitroOn ? 520 : 0), audioCtx.currentTime, 0.06);
+  engineGain.gain.setTargetAtTime(0.032 + speedNorm * 0.058, audioCtx.currentTime, 0.06);
+  noiseGain.gain.setTargetAtTime(clamp(driftAmt * 0.05, 0, 0.055), audioCtx.currentTime, 0.05);
+  nitroGain.gain.setTargetAtTime(nitroOn ? 0.065 : 0.0, audioCtx.currentTime, 0.06);
 }
 
 // =========================================================================
