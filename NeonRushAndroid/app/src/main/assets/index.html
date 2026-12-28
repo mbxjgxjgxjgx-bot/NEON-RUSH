@@ -177,6 +177,37 @@
   }
   .icon-btn:active { transform: scale(0.92); }
 
+  #finalLapBanner {
+    position: absolute; top: 56px; left: 50%; transform: translateX(-50%) scale(0.92);
+    padding: 5px 18px; border-radius: 999px;
+    background: linear-gradient(90deg, rgba(255,190,59,0.92), rgba(255,78,42,0.92));
+    color: #10131c; font-weight: 900; font-style: italic; font-size: 16px; letter-spacing: 0.14em;
+    opacity: 0; transition: opacity .25s ease, transform .25s ease;
+    box-shadow: 0 6px 24px rgba(255,120,30,0.55);
+  }
+  #finalLapBanner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+
+  .garage-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 16px; text-align: left;
+  }
+  .g-panel {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px; padding: 10px 12px;
+  }
+  .g-title { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; color: #ffbe3b; text-transform: uppercase; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .stat-line { margin-bottom: 7px; }
+  .stat-line .s-top { display: flex; justify-content: space-between; font-size: 10px; color: #dce7f5; font-weight: 700; margin-bottom: 3px; }
+  .stat-line .s-bar { height: 5px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+  .stat-line .s-fill { height: 100%; background: linear-gradient(90deg, #ffbe3b, #ff5e2b); border-radius: 99px; transition: width .2s ease; }
+  .upg-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; font-size: 11px; }
+  .upg-btn {
+    padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,190,59,0.55);
+    background: rgba(255,190,59,0.18); color: #ffbe3b; font-size: 10px; font-weight: 800;
+    cursor: pointer; transition: filter .12s ease;
+  }
+  .upg-btn:hover { filter: brightness(1.15); }
+  .upg-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
   #driftBanner {
     position: absolute; top: 76px; left: 50%; transform: translateX(-50%) scale(0.9);
     padding: 6px 16px; border-radius: 999px;
@@ -315,6 +346,7 @@
       <button class="icon-btn" id="btnPause" title="Pause (P)">II</button>
     </div>
   </div>
+  <div id="finalLapBanner">FINAL LAP!</div>
   <div id="driftBanner">DRIFT x1</div>
   <div id="countdown">3</div>
   <div class="hud-bottom">
@@ -366,10 +398,34 @@
     <div style="font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:#93a7bf;">Metallic Paint Finish</div>
     <div class="paint-row" id="paintRow"></div>
     <button class="btn" id="btnStart">START RACE</button>
+    <button class="btn secondary" id="btnGarage">GARAGE / UPGRADES (ارتقا)</button>
     <div class="controls-hint">
       <b>W/↑</b> Accelerate &nbsp;·&nbsp; <b>S/↓</b> Brake/Reverse &nbsp;·&nbsp; <b>A/D or ←/→</b> Steer<br>
       <b>SPACE / SHIFT</b> Nitro Boost &nbsp;·&nbsp; <b>C</b> Camera &nbsp;·&nbsp; <b>P</b> Pause
     </div>
+  </div>
+</div>
+
+<!-- Garage / Upgrades Overlay -->
+<div class="overlay hidden" id="garageOverlay">
+  <div class="card">
+    <div class="brand" style="font-size:32px;">GARAGE</div>
+    <div class="sub-fa">بخش ارتقا و شخصی‌سازی خودرو</div>
+    <div class="garage-grid">
+      <div class="g-panel">
+        <div class="g-title"><span>STATS</span></div>
+        <div class="stat-line"><div class="s-top"><span>SPEED</span><span id="stSpdVal">72%</span></div><div class="s-bar"><div class="s-fill" id="stSpdBar" style="width:72%"></div></div></div>
+        <div class="stat-line"><div class="s-top"><span>HANDLING</span><span id="stHndVal">70%</span></div><div class="s-bar"><div class="s-fill" id="stHndBar" style="width:70%"></div></div></div>
+        <div class="stat-line"><div class="s-top"><span>NITRO</span><span id="stNosVal">65%</span></div><div class="s-bar"><div class="s-fill" id="stNosBar" style="width:65%"></div></div></div>
+      </div>
+      <div class="g-panel">
+        <div class="g-title"><span>UPGRADES</span><span id="coinBalance">🪙 500</span></div>
+        <div class="upg-row"><span>ENGINE LVL <b id="lvlEng">1</b></span><button class="upg-btn" id="buyEng">250</button></div>
+        <div class="upg-row"><span>TIRES LVL <b id="lvlTir">1</b></span><button class="upg-btn" id="buyTir">250</button></div>
+        <div class="upg-row"><span>NITRO LVL <b id="lvlNos">1</b></span><button class="upg-btn" id="buyNos">250</button></div>
+      </div>
+    </div>
+    <button class="btn" id="btnGarageBack">BACK TO MENU</button>
   </div>
 </div>
 
@@ -1726,10 +1782,66 @@ function placeCarOnTrack(c) {
 }
 
 function showOverlay(id) {
-  for (const oid of ['menuOverlay', 'pauseOverlay', 'finishOverlay']) {
+  for (const oid of ['menuOverlay', 'garageOverlay', 'pauseOverlay', 'finishOverlay']) {
     document.getElementById(oid).classList.toggle('hidden', oid !== id);
   }
 }
+
+// Persistent Garage & Upgrades (saved in localStorage)
+const garageData = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('neonRushGarage') || '{}');
+    return {
+      coins: Number.isFinite(saved.coins) ? saved.coins : 500,
+      eng: clamp(saved.eng || 1, 1, 5),
+      tir: clamp(saved.tir || 1, 1, 5),
+      nos: clamp(saved.nos || 1, 1, 5),
+    };
+  } catch (e) { return { coins: 500, eng: 1, tir: 1, nos: 1 }; }
+})();
+function saveGarage() {
+  try { localStorage.setItem('neonRushGarage', JSON.stringify(garageData)); } catch (e) {}
+}
+function updateGarageUI() {
+  const spdPct = Math.min(100, 66 + garageData.eng * 7);
+  const hndPct = Math.min(100, 64 + garageData.tir * 7);
+  const nosPct = Math.min(100, 60 + garageData.nos * 8);
+  document.getElementById('stSpdVal').textContent = `${spdPct}%`;
+  document.getElementById('stSpdBar').style.width = `${spdPct}%`;
+  document.getElementById('stHndVal').textContent = `${hndPct}%`;
+  document.getElementById('stHndBar').style.width = `${hndPct}%`;
+  document.getElementById('stNosVal').textContent = `${nosPct}%`;
+  document.getElementById('stNosBar').style.width = `${nosPct}%`;
+  document.getElementById('coinBalance').textContent = `🪙 ${garageData.coins.toLocaleString()}`;
+  const setBtn = (lvlId, btnId, lvl) => {
+    document.getElementById(lvlId).textContent = lvl;
+    const btn = document.getElementById(btnId);
+    if (lvl >= 5) { btn.textContent = 'MAX'; btn.disabled = true; }
+    else {
+      const cost = lvl * 250;
+      btn.textContent = cost;
+      btn.disabled = garageData.coins < cost;
+    }
+  };
+  setBtn('lvlEng', 'buyEng', garageData.eng);
+  setBtn('lvlTir', 'buyTir', garageData.tir);
+  setBtn('lvlNos', 'buyNos', garageData.nos);
+}
+const buyUpgrade = (key) => {
+  if (garageData[key] >= 5) return;
+  const cost = garageData[key] * 250;
+  if (garageData.coins < cost) return;
+  garageData.coins -= cost;
+  garageData[key]++;
+  saveGarage();
+  updateGarageUI();
+};
+document.getElementById('btnGarage').onclick = () => { updateGarageUI(); showOverlay('garageOverlay'); };
+document.getElementById('btnGarageBack').onclick = () => showOverlay('menuOverlay');
+document.getElementById('buyEng').onclick = () => buyUpgrade('eng');
+document.getElementById('buyTir').onclick = () => buyUpgrade('tir');
+document.getElementById('buyNos').onclick = () => buyUpgrade('nos');
+updateGarageUI();
 window.pauseGame = function() {
   if (gameState !== 'playing') return;
   gameState = 'paused';
@@ -1856,8 +1968,8 @@ function update(dt) {
   if (player.nitroOn) player.nitro = Math.max(0, player.nitro - 28 * dt);
   else player.nitro = Math.min(100, player.nitro + 6.5 * dt);
 
-  const maxSpd = player.nitroOn ? 78 : 58;
-  const accel = player.nitroOn ? 46 : 26;
+  const maxSpd = (player.nitroOn ? 76 + garageData.nos * 2.5 : 56 + garageData.eng * 2.2);
+  const accel = (player.nitroOn ? 44 + garageData.nos * 2.0 : 25 + garageData.eng * 1.8);
   if (gas) player.speed = Math.min(maxSpd, player.speed + accel * dt);
   else if (brk) player.speed = Math.max(-14, player.speed - 42 * dt);
   else player.speed *= Math.pow(0.55, dt);
@@ -1869,8 +1981,8 @@ function update(dt) {
     player.speed *= Math.pow(0.75, dt);
   }
 
-  player.steer = lerp(player.steer, steerIn, clamp(dt * 9.0, 0, 1));
-  const latSpeed = player.steer * (0.42 * clamp(Math.abs(player.speed), 0, 42));
+  player.steer = lerp(player.steer, steerIn, clamp(dt * (8.5 + garageData.tir * 0.6), 0, 1));
+  const latSpeed = player.steer * ((0.40 + garageData.tir * 0.025) * clamp(Math.abs(player.speed), 0, 42));
   player.lateral += latSpeed * dt * (player.speed >= 0 ? 1 : -1);
 
   // Drift angle & visual yaw offset
@@ -1886,6 +1998,11 @@ function update(dt) {
     if (lapTime < bestLap) bestLap = lapTime;
     lapStart = raceTime;
     player.lap++;
+    if (player.lap === TOTAL_LAPS) {
+      const fl = document.getElementById('finalLapBanner');
+      fl.classList.add('show');
+      setTimeout(() => fl.classList.remove('show'), 2800);
+    }
     if (player.lap > TOTAL_LAPS) {
       finishRace();
       return;
@@ -2001,7 +2118,12 @@ function finishRace() {
   let rank = 1;
   rivals.forEach(r => { if ((r.lap - 1) * TRACK_SAMPLES + r.s > pTot) rank++; });
   const suffix = ['ST','ND','RD','TH'][rank-1];
+  const reward = Math.round((5 - rank) * 250 + score * 0.2);
+  garageData.coins += reward;
+  saveGarage();
+  updateGarageUI();
   document.getElementById('finishTitle').textContent = `${rank}${suffix} PLACE!`;
+  document.getElementById('finishSub').textContent = `پایان مسابقه! +${reward.toLocaleString()} سکه جایزه گرفتی`;
   document.getElementById('resTime').textContent = fmtTime(raceTime);
   document.getElementById('resBest').textContent = fmtTime(bestLap === Infinity ? raceTime / TOTAL_LAPS : bestLap);
   document.getElementById('resTop').textContent = `${topSpeed} KM/H`;
