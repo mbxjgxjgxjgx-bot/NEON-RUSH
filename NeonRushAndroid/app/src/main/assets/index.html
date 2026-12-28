@@ -78,6 +78,25 @@
     border: 1px solid rgba(255,255,255,0.14);
     color: #cbd9ea;
   }
+  .track-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 16px;
+  }
+  .track-card {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 12px;
+    padding: 8px 6px;
+    cursor: pointer;
+    transition: transform .15s ease, border-color .15s ease, background .15s ease;
+    text-align: center;
+  }
+  .track-card .t-name { font-size: 11px; font-weight: 800; color: #eef4ff; }
+  .track-card .t-meta { font-size: 9px; color: #9bb4d0; margin-top: 2px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .track-card.active {
+    background: linear-gradient(160deg, rgba(255,190,59,0.22), rgba(255,78,42,0.18));
+    border-color: #ffbe3b;
+    transform: translateY(-2px);
+  }
   .paint-row {
     display: flex; gap: 10px; justify-content: center; margin: 10px 0 20px;
   }
@@ -342,6 +361,8 @@
       <span class="chip">Tire Smoke &amp; Skids</span>
       <span class="chip">God Rays</span>
     </div>
+    <div style="font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:#93a7bf;">Select Track / Stage</div>
+    <div class="track-row" id="trackRow"></div>
     <div style="font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:#93a7bf;">Metallic Paint Finish</div>
     <div class="paint-row" id="paintRow"></div>
     <button class="btn" id="btnStart">START RACE</button>
@@ -1181,22 +1202,25 @@ gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
 
 // =========================================================================
-// 7. TRACK SPLINE, ROAD, TERRAIN ELEVATION & PROPS GENERATION
+// 7. TRACK SPLINE, MULTIPLE STAGES, ROAD, TERRAIN ELEVATION & PROPS
 // =========================================================================
+const TRACK_DEFS = [
+  { name: 'Sunset Canyon',    meta: '3 Laps · Fast',    laps: 3, shape: (t) => [Math.sin(t)*195 + Math.sin(t*2)*58 + Math.cos(t*3)*28, Math.sin(t*2+0.6)*11 + Math.cos(t*3-0.5)*6.5 + Math.sin(t*5)*2.2, Math.cos(t)*235 - Math.sin(t*3)*42] },
+  { name: 'Switchback Peaks', meta: '3 Laps · Tech',    laps: 3, shape: (t) => [Math.sin(t)*165 + Math.cos(t*4)*48, Math.sin(t*3)*16 + Math.cos(t*5)*5.5 + 4, Math.cos(t)*205 + Math.sin(t*3)*54] },
+  { name: 'Hyperloop Oval',   meta: '4 Laps · Extreme', laps: 4, shape: (t) => [Math.sin(t)*255 + Math.sin(t*2)*24, Math.sin(t*2)*7.5, Math.cos(t)*168] },
+];
+let selectedTrack = 0;
 const ROAD_HALF_WIDTH = 7.4;
 const TRACK_SAMPLES = 360;
 const trackPoints = []; // { pos, fwd, right, up, s, bank }
 
-function buildTrack() {
+function buildTrack(trackIdx = 0) {
   trackPoints.length = 0;
+  const def = TRACK_DEFS[trackIdx] || TRACK_DEFS[0];
   let totalS = 0;
   for (let i = 0; i < TRACK_SAMPLES; i++) {
     const t = (i / TRACK_SAMPLES) * Math.PI * 2;
-    // Dramatic winding canyon circuit
-    const x = Math.sin(t) * 195 + Math.sin(t * 2) * 58 + Math.cos(t * 3) * 28;
-    const z = Math.cos(t) * 235 - Math.sin(t * 3) * 42;
-    // Rolling hills & elevation changes
-    const y = Math.sin(t * 2 + 0.6) * 11 + Math.cos(t * 3 - 0.5) * 6.5 + Math.sin(t * 5) * 2.2;
+    const [x, y, z] = def.shape(t);
     trackPoints.push({ pos: [x, y, z], fwd: [0,0,1], right: [1,0,0], up: [0,1,0], s: 0, bank: 0 });
   }
   for (let i = 0; i < TRACK_SAMPLES; i++) {
@@ -1206,7 +1230,6 @@ function buildTrack() {
     const fwd = vec3.norm([p2[0]-p0[0], p2[1]-p0[1], p2[2]-p0[2]]);
     const right = vec3.norm(vec3.cross(fwd, [0,1,0]));
     const up = vec3.norm(vec3.cross(right, fwd));
-    // Slight banking into corners
     const dx1 = p1[0]-p0[0], dz1 = p1[2]-p0[2];
     const dx2 = p2[0]-p1[0], dz2 = p2[2]-p1[2];
     const curv = clamp((dx1*dz2 - dz1*dx2) * 0.08, -0.14, 0.14);
@@ -1225,7 +1248,7 @@ function buildTrack() {
     trackPoints[0].pos[2] - trackPoints[TRACK_SAMPLES-1].pos[2]
   );
 }
-const TRACK_LENGTH = buildTrack();
+let TRACK_LENGTH = buildTrack(selectedTrack);
 
 function sampleTrackAt(idxFloat) {
   const n = TRACK_SAMPLES;
@@ -1513,9 +1536,9 @@ function buildCarMesh() {
   return { buf, count: verts.length / 7, stride: 7 * 4 };
 }
 
-const roadMesh = buildRoadMesh();
-const terrainMesh = buildTerrainMesh();
-const propsMesh = buildPropsMesh();
+let roadMesh = buildRoadMesh();
+let terrainMesh = buildTerrainMesh();
+let propsMesh = buildPropsMesh();
 const carMesh = buildCarMesh();
 
 // =========================================================================
@@ -1551,54 +1574,80 @@ function spawnSkid(pos, right, fwd, alpha = 0.55) {
 }
 
 // =========================================================================
-// 10. WEB AUDIO SYNTHESIS (Engine, Tire Screech, Nitro)
+// 10. UPGRADED WEB AUDIO ENGINE (Dual-osc V10 Engine, Turbo Whine, Tire Screech, Nitro Jet)
 // =========================================================================
-let audioCtx = null, engineOsc = null, engineGain = null, noiseGain = null, muted = false;
+let audioCtx = null, engineOsc = null, engineOsc2 = null, engineGain = null, engineFilter = null;
+let noiseGain = null, nitroGain = null, muted = false;
 function initAudio() {
   if (audioCtx) return;
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AC();
+
+    // Primary + detuned secondary oscillator for rich V10 engine growl
+    engineFilter = audioCtx.createBiquadFilter();
+    engineFilter.type = 'lowpass'; engineFilter.frequency.value = 420; engineFilter.Q.value = 2.2;
+    engineGain = audioCtx.createGain(); engineGain.gain.value = 0.0;
+
     engineOsc = audioCtx.createOscillator();
     engineOsc.type = 'sawtooth';
-    const filt = audioCtx.createBiquadFilter();
-    filt.type = 'lowpass'; filt.frequency.value = 380;
-    engineGain = audioCtx.createGain();
-    engineGain.gain.value = 0.0;
-    engineOsc.connect(filt); filt.connect(engineGain); engineGain.connect(audioCtx.destination);
-    engineOsc.start();
+    engineOsc2 = audioCtx.createOscillator();
+    engineOsc2.type = 'triangle';
+    const subGain = audioCtx.createGain(); subGain.gain.value = 0.55;
 
-    // Tire screech noise
+    engineOsc.connect(engineFilter);
+    engineOsc2.connect(subGain); subGain.connect(engineFilter);
+    engineFilter.connect(engineGain); engineGain.connect(audioCtx.destination);
+    engineOsc.start(); engineOsc2.start();
+
+    // Noise buffer shared for tire screech & nitro jet roar
     const bufSize = audioCtx.sampleRate * 1.5;
     const nBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
     const ch = nBuf.getChannelData(0);
     for (let i = 0; i < bufSize; i++) ch[i] = Math.random() * 2 - 1;
-    const src = audioCtx.createBufferSource();
-    src.buffer = nBuf; src.loop = true;
+
+    // Tire screech (bandpass noise)
+    const srcScreech = audioCtx.createBufferSource();
+    srcScreech.buffer = nBuf; srcScreech.loop = true;
     const bp = audioCtx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.frequency.value = 1350; bp.Q.value = 5.0;
+    bp.type = 'bandpass'; bp.frequency.value = 1480; bp.Q.value = 6.5;
     noiseGain = audioCtx.createGain(); noiseGain.gain.value = 0.0;
-    src.connect(bp); bp.connect(noiseGain); noiseGain.connect(audioCtx.destination);
-    src.start();
+    srcScreech.connect(bp); bp.connect(noiseGain); noiseGain.connect(audioCtx.destination);
+    srcScreech.start();
+
+    // Nitro jet whoosh (low-mid bandpass roar)
+    const srcNitro = audioCtx.createBufferSource();
+    srcNitro.buffer = nBuf; srcNitro.loop = true;
+    const nbp = audioCtx.createBiquadFilter();
+    nbp.type = 'bandpass'; nbp.frequency.value = 620; nbp.Q.value = 1.6;
+    nitroGain = audioCtx.createGain(); nitroGain.gain.value = 0.0;
+    srcNitro.connect(nbp); nbp.connect(nitroGain); nitroGain.connect(audioCtx.destination);
+    srcNitro.start();
   } catch (e) {}
 }
 function updateAudio(speedNorm, driftAmt, nitroOn, active) {
   if (!audioCtx || muted || !active) {
-    if (engineGain) engineGain.gain.value = 0;
-    if (noiseGain) noiseGain.gain.value = 0;
+    if (engineGain) engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
+    if (noiseGain) noiseGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
+    if (nitroGain) nitroGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
     return;
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
-  const baseHz = 52 + speedNorm * 165 + (nitroOn ? 38 : 0);
-  engineOsc.frequency.setTargetAtTime(baseHz, audioCtx.currentTime, 0.05);
-  engineGain.gain.setTargetAtTime(0.03 + speedNorm * 0.055, audioCtx.currentTime, 0.08);
-  noiseGain.gain.setTargetAtTime(clamp(driftAmt * 0.045, 0, 0.05), audioCtx.currentTime, 0.06);
+  const kmh = speedNorm * 260;
+  const gearProgress = (kmh % 46) / 46;
+  const baseHz = 48 + gearProgress * 115 + speedNorm * 75 + (nitroOn ? 32 : 0);
+  engineOsc.frequency.setTargetAtTime(baseHz, audioCtx.currentTime, 0.04);
+  engineOsc2.frequency.setTargetAtTime(baseHz * 0.505, audioCtx.currentTime, 0.04);
+  engineFilter.frequency.setTargetAtTime(320 + speedNorm * 880 + (nitroOn ? 520 : 0), audioCtx.currentTime, 0.06);
+  engineGain.gain.setTargetAtTime(0.032 + speedNorm * 0.058, audioCtx.currentTime, 0.06);
+  noiseGain.gain.setTargetAtTime(clamp(driftAmt * 0.05, 0, 0.055), audioCtx.currentTime, 0.05);
+  nitroGain.gain.setTargetAtTime(nitroOn ? 0.065 : 0.0, audioCtx.currentTime, 0.06);
 }
 
 // =========================================================================
 // 11. GAME STATE, PHYSICS & AI RIVALS
 // =========================================================================
-const TOTAL_LAPS = 3;
+let TOTAL_LAPS = TRACK_DEFS[selectedTrack].laps;
 let gameState = 'menu'; // 'menu' | 'countdown' | 'playing' | 'paused' | 'finish'
 let camMode = 0; // 0=chase, 1=bumper, 2=cinematic
 let raceTime = 0, lapStart = 0, bestLap = Infinity, countdownTimer = 0;
@@ -1691,6 +1740,38 @@ function resumeGame() {
   gameState = 'playing';
   showOverlay(null);
 }
+
+// Track selector cards
+const trackRow = document.getElementById('trackRow');
+function computeMinimapBounds() {
+  mmMinX = Infinity; mmMaxX = -Infinity; mmMinZ = Infinity; mmMaxZ = -Infinity;
+  trackPoints.forEach(tp => {
+    mmMinX = Math.min(mmMinX, tp.pos[0]); mmMaxX = Math.max(mmMaxX, tp.pos[0]);
+    mmMinZ = Math.min(mmMinZ, tp.pos[2]); mmMaxZ = Math.max(mmMaxZ, tp.pos[2]);
+  });
+}
+function loadTrack(idx) {
+  selectedTrack = idx;
+  TOTAL_LAPS = TRACK_DEFS[idx].laps;
+  TRACK_LENGTH = buildTrack(idx);
+  roadMesh = buildRoadMesh();
+  terrainMesh = buildTerrainMesh();
+  propsMesh = buildPropsMesh();
+  computeMinimapBounds();
+  player.s = 0; player.lateral = 0;
+  placeCarOnTrack(player);
+  rivals.forEach((r, i) => { r.s = 2.5 + i * 2.2; placeCarOnTrack(r); });
+}
+TRACK_DEFS.forEach((t, idx) => {
+  const card = document.createElement('div');
+  card.className = 'track-card' + (idx === selectedTrack ? ' active' : '');
+  card.innerHTML = `<div class="t-name">${t.name}</div><div class="t-meta">${t.meta}</div>`;
+  card.onclick = () => {
+    [...trackRow.children].forEach((c, i) => c.classList.toggle('active', i === idx));
+    loadTrack(idx);
+  };
+  trackRow.appendChild(card);
+});
 
 // Paint swatches
 const paintRow = document.getElementById('paintRow');
